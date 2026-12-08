@@ -68,7 +68,7 @@ async function proxyWorkspaceRequest(
   if (
     !uuid.test(workspaceId) ||
     !isAllowedPath(method, segments) ||
-    !hasAllowedReceiptEvidenceQuery(method, segments, request.nextUrl.searchParams)
+    !hasAllowedWorkspaceQuery(method, segments, request.nextUrl.searchParams)
   ) {
     return apiError(404, "route_not_available", "この操作はPWAから利用できません。");
   }
@@ -83,6 +83,7 @@ async function proxyWorkspaceRequest(
       ((segments.length === 1 && segments[0] === "receipt-evidence") ||
         (segments.length === 3 &&
           (segments[2] === "media-uploads" ||
+            (segments[0] === "skus" && segments[2] === "listing-supplemental-photos") ||
             (segments[0] === "locations" && segments[2] === "photos") ||
             (segments[0] === "orders" && segments[2] === "shipping-photos"))) ||
         (segments.length === 5 &&
@@ -168,6 +169,22 @@ async function proxyWorkspaceRequest(
 }
 
 export function isAllowedPath(method: WorkspaceProxyMethod, segments: string[]): boolean {
+  if (segments[0] === "mercari-imports") {
+    return (
+      (segments.length === 1 && (method === "GET" || method === "POST")) ||
+      (segments.length === 2 && segments[1] === "preview" && method === "POST")
+    );
+  }
+  if (segments[0] === "skus" && segments[2] === "listing-supplemental-photos") {
+    if (!uuid.test(segments[1] ?? "")) return false;
+    if (segments.length === 3) return method === "GET" || method === "POST";
+    return (
+      method === "GET" &&
+      segments.length === 5 &&
+      uuid.test(segments[3] ?? "") &&
+      segments[4] === "content"
+    );
+  }
   const shippingPhotoPath = isAllowedShippingPhotoProxyPath(method, segments, uuid);
   if (shippingPhotoPath !== null) return shippingPhotoPath;
   const orderShippingPath = isAllowedOrderShippingProxyPath(method, segments, uuid);
@@ -409,11 +426,21 @@ export function isAllowedPath(method: WorkspaceProxyMethod, segments: string[]):
   return false;
 }
 
-function hasAllowedReceiptEvidenceQuery(
+export function hasAllowedWorkspaceQuery(
   method: WorkspaceProxyMethod,
   segments: string[],
   query: URLSearchParams,
 ): boolean {
+  if (segments[0] === "mercari-imports") return query.size === 0;
+  if (segments[0] === "skus" && segments[2] === "listing-supplemental-photos") {
+    if (method !== "POST" || segments.length !== 3) return query.size === 0;
+    return (
+      query.size === 3 &&
+      uuid.test(query.get("assetId") ?? "") &&
+      ["front", "back", "brand_tag", "care_label", "flaw"].includes(query.get("role") ?? "") &&
+      query.get("humanConfirmed") === "true"
+    );
+  }
   if (!(method === "POST" && segments.length === 1 && segments[0] === "receipt-evidence")) {
     return true;
   }

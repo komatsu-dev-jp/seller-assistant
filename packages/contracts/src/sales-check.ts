@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mercariListingStatusSchema } from "./mercari-import.js";
 
 export const salesCheckMaximum = 2147483647;
 // Decimal strings preserve lexical validation across JSON parsing (including exponent rejection).
@@ -56,6 +57,18 @@ export const salesCheckSummarySchema = z
     eligible: z.boolean(),
     latest: salesCheckResponseSchema.nullable(),
     recordCount: z.number().int().nonnegative(),
+    latestListing: z
+      .object({
+        priceYen: outputInteger,
+        priceSavedAt: z.iso.datetime().nullable(),
+        priceSource: z.enum(["import", "sales_check"]).nullable(),
+        status: mercariListingStatusSchema.nullable(),
+        rawStatus: z.string().nullable(),
+        completedOwnListingConfirmed: z.boolean(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict();
 export type RecordSalesCheckRequest = z.infer<typeof recordSalesCheckRequestSchema>;

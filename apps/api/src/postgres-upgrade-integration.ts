@@ -28,7 +28,7 @@ const legacyMigrations = migrationNames.filter((name) => Number(name.slice(0, 4)
 const upgradeMigrations = migrationNames.filter((name) => Number(name.slice(0, 4)) > 14);
 assert.ok(legacyMigrations.length > 0, "Legacy migrations must be present");
 assert.deepEqual(
-  upgradeMigrations.slice(-27).map((name) => name.slice(0, 4)),
+  upgradeMigrations.slice(-29).map((name) => name.slice(0, 4)),
   [
     "0021",
     "0022",
@@ -57,6 +57,8 @@ assert.deepEqual(
     "0046",
     "0047",
     "0048",
+    "0049",
+    "0050",
   ],
   "The upgrade fixture must include the revised-A migrations",
 );
@@ -1989,7 +1991,18 @@ try {
     historyBeforeRestoreSafety,
     "0040 must only harden helper resolution without rewriting existing history",
   );
-  for (const version of ["0041", "0042", "0043", "0044", "0045", "0046", "0047", "0048"]) {
+  for (const version of [
+    "0041",
+    "0042",
+    "0043",
+    "0044",
+    "0045",
+    "0046",
+    "0047",
+    "0048",
+    "0049",
+    "0050",
+  ]) {
     let legacyTeamHistory: string | undefined;
     if (version === "0046") {
       await sql`select set_config('app.workspace_id',${ids.workspace},false)`;
@@ -2051,12 +2064,35 @@ try {
         'app_request_team_assignment_change(uuid,uuid,uuid,text,timestamptz,timestamptz,text,uuid)', 'EXECUTE') as allowed`;
       assert.ok(grant?.allowed);
     } else {
+      const tableByVersion: Record<string, string> = {
+        "0047": "public.published_product_page",
+        "0048": "public.sales_check_observation",
+        "0049": "public.mercari_import_draft_revision",
+        "0050": "public.listing_supplemental_photo",
+      };
       const [prior] = await sql<
         Array<{ absent: boolean }>
-      >`select to_regclass(${version === "0047" ? "public.published_product_page" : "public.sales_check_observation"}) is null as absent`;
+      >`select to_regclass(${tableByVersion[version]!}) is null as absent`;
       assert.equal(prior?.absent, true);
     }
     await sql.unsafe(migration);
+    if (version === "0049" || version === "0050") {
+      const tables =
+        version === "0049"
+          ? ["mercari_import_draft_revision", "mercari_listing_observation"]
+          : ["listing_supplemental_photo"];
+      for (const table of tables) {
+        const [protection] = await sql<
+          Array<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>
+        >`
+          select relrowsecurity, relforcerowsecurity from pg_class where oid=${table}::regclass`;
+        assert.ok(protection?.relrowsecurity && protection.relforcerowsecurity);
+        const [count] = await sql.unsafe<Array<{ count: number }>>(
+          `select count(*)::integer as count from ${table}`,
+        );
+        assert.equal(count?.count, 0, `${version} must not fabricate imported records`);
+      }
+    }
     if (legacyTeamHistory !== undefined) {
       assert.equal(
         JSON.stringify(

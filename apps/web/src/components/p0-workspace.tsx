@@ -40,6 +40,7 @@ import {
 import { AccountingWorkspace } from "./accounting-workspace";
 import { ProductResearchPanel } from "./product-research-panel";
 import { PublishedProductPagePanel } from "./published-product-page-panel";
+import { MercariImportPanel } from "./mercari-import-panel";
 import { SalesCheckPanel } from "./sales-check-panel";
 import { WorkflowLiveLayout, WorkflowCaptureSteps } from "./workflow-live-layout";
 import { copyBeforeWorkflowHandoff } from "./workflow-copy-handoff";
@@ -824,6 +825,9 @@ export function P0Workspace({
               もう一度読み込む
             </button>
           </div>
+        ) : null}
+        {pilotChecked && pilotRun?.state !== "active" && !pilotResumeDecisionRequired ? (
+          <MercariImportPanel workspaceId={workspaceId} />
         ) : null}
         <details open={pilotRun?.state === "active" || pilotResumeDecisionRequired}>
           <summary>試験計測（通常作業では不要）</summary>

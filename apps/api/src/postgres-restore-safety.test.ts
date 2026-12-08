@@ -126,6 +126,7 @@ describe("PostgreSQL private-media restore coverage", () => {
       "location_photo.derivative",
       "discrepancy_evidence_media.original",
       "shipping_photo_asset.original",
+      "listing_supplemental_photo.original",
     ]) {
       expect(integrationSource).toContain(expectedSource);
     }

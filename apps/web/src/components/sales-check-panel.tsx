@@ -55,7 +55,7 @@ function SalesCheckPanelSession({ workspaceId, skuId, pilotActive }: Props) {
                 checkedOn: pending.checkedOn,
                 nextCheckOn: pending.nextCheckOn,
               }
-            : salesCheckDraft(result.latest),
+            : draftFromSummary(result),
         );
         setUnresolved(Boolean(pending));
         setDirty(false);
@@ -103,7 +103,7 @@ function SalesCheckPanelSession({ workspaceId, skuId, pilotActive }: Props) {
       if (!alive.current) return;
       completeSalesCheck(path, submitted.idempotencyKey);
       setSummary(result);
-      setDraft(salesCheckDraft(result.latest));
+      setDraft(draftFromSummary(result));
       setUnresolved(false);
       setDirty(false);
     } catch {
@@ -144,6 +144,34 @@ function SalesCheckPanelSession({ workspaceId, skuId, pilotActive }: Props) {
       ) : null}
       {!loading && summary?.eligible ? (
         <>
+          {summary.latestListing ? (
+            <div>
+              <p>
+                最新の確認済み価格：
+                {summary.latestListing.priceYen === null
+                  ? "未確認"
+                  : `${summary.latestListing.priceYen.toLocaleString("ja-JP")}円`}
+                {summary.latestListing.priceSource === "import"
+                  ? "（出品一覧から本人確認）"
+                  : summary.latestListing.priceSource === "sales_check"
+                    ? "（販売状況の確認記録）"
+                    : ""}
+                {summary.latestListing.priceSavedAt
+                  ? `・保存：${new Date(summary.latestListing.priceSavedAt).toLocaleString("ja-JP")}`
+                  : ""}
+              </p>
+              {summary.latestListing.status ? (
+                <p>確認済みの出品状況：{listingStatusText(summary.latestListing)}</p>
+              ) : null}
+            </div>
+          ) : null}
+          <button
+            type="button"
+            disabled={saving || unresolved || dirty}
+            onClick={() => setRevision((value) => value + 1)}
+          >
+            最新の情報を読み直す
+          </button>
           <p role="status">
             {saving
               ? "保存して再確認中…"
@@ -156,6 +184,10 @@ function SalesCheckPanelSession({ workspaceId, skuId, pilotActive }: Props) {
           </p>
           {summary.latest ? (
             <dl className="salesCheckSummary">
+              <div>
+                <dt>以下の値</dt>
+                <dd>前回の販売状況チェック時の記録</dd>
+              </div>
               {salesCheckFields.map((field) => (
                 <div key={field}>
                   <dt>{salesCheckLabels[field]}</dt>
@@ -242,6 +274,23 @@ function SalesCheckPanelSession({ workspaceId, skuId, pilotActive }: Props) {
       ) : null}
     </section>
   );
+}
+
+function draftFromSummary(summary: SalesCheckSummary) {
+  const draft = salesCheckDraft(summary.latest);
+  const listing = summary.latestListing;
+  if (listing?.priceSource === "import" && listing.priceYen !== null) {
+    return { ...draft, currentPriceYen: String(listing.priceYen) };
+  }
+  return draft;
+}
+
+function listingStatusText(listing: NonNullable<SalesCheckSummary["latestListing"]>): string {
+  if (listing.status === "transaction_completed")
+    return listing.completedOwnListingConfirmed ? "売却済み" : "取引完了（未確認）";
+  if (listing.status === "active") return "出品中";
+  if (listing.status === "unavailable") return "販売されていない（取引完了は未確認）";
+  return "未確認";
 }
 
 async function readSummary(path: string, workspaceId: string, skuId: string, signal?: AbortSignal) {
