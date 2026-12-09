@@ -618,7 +618,7 @@ export class PostgresP0ItemRepository implements P0ItemRepository {
       return await this.sql.begin(async (transaction) => {
         await setWorkspace(transaction, workspaceId);
         await requireManagementRole(transaction, workspaceId, actor.identityId);
-        await transaction`select pg_advisory_xact_lock(hashtext(${`pilot:${workspaceId}`}))`;
+        await transaction`select pg_advisory_xact_lock(hashtext(${`pilot:${workspaceId.toLowerCase()}`}))`;
         const active = await transaction<Array<{ id: string }>>`
           select id from pilot_run where workspace_id = ${workspaceId} and state = 'active'
         `;
@@ -1794,7 +1794,9 @@ export class PostgresP0ItemRepository implements P0ItemRepository {
       return await this.sql.begin(async (transaction) => {
         await setWorkspace(transaction, workspaceId);
         await requireManagementRole(transaction, workspaceId, actor.identityId);
-        await transaction`select pg_advisory_xact_lock(hashtext(${workspaceId}), hashtext(${skuId}))`;
+        // Serialize URL registration with an import that is checking the same external ID.
+        await transaction`select pg_advisory_xact_lock(hashtext(${workspaceId.toLowerCase()}), hashtext(${"mercari-import:" + input.productId}))`;
+        await transaction`select pg_advisory_xact_lock(hashtext(${workspaceId.toLowerCase()}), hashtext(${skuId.toLowerCase()}))`;
         const replayRows = await transaction<PublishedProductPageRow[]>`
           select id, workspace_id, sku_id, sales_channel_key, sales_channel_name,
                  product_id, product_url, confirmed_by, confirmed_at,
@@ -1890,12 +1892,45 @@ export class PostgresP0ItemRepository implements P0ItemRepository {
           where workspace_id = ${workspaceId} and sku_id = ${skuId}
           order by saved_at desc, id desc limit 1
         `;
+        const price = await transaction<
+          Array<{ price_yen: number; saved_at: Date; source: "import" | "sales_check" }>
+        >`
+          select price_yen, saved_at, source from (
+            select price_yen, saved_at, 'import'::text as source, 'import:' || version::text as token
+              from mercari_listing_observation where workspace_id = ${workspaceId} and sku_id = ${skuId} and price_yen is not null
+            union all
+            select current_price_yen as price_yen, saved_at, 'sales_check'::text as source, 'sales:' || id::text as token
+              from sales_check_observation where workspace_id = ${workspaceId} and sku_id = ${skuId} and current_price_yen is not null
+          ) prices order by saved_at desc, token desc limit 1
+        `;
+        const status = await transaction<
+          Array<{
+            status: "active" | "unavailable" | "transaction_completed";
+            raw_status: string | null;
+            completed_own_listing_confirmed: boolean;
+          }>
+        >`
+          select status, raw_status, completed_own_listing_confirmed from mercari_listing_observation
+          where workspace_id = ${workspaceId} and sku_id = ${skuId} and status is not null
+          order by version desc limit 1
+        `;
         return {
           workspaceId,
           skuId,
           eligible: Boolean(pages[0]),
           latest: rows[0] ? toSalesCheck(rows[0]) : null,
           recordCount: rows[0]?.record_count ?? 0,
+          latestListing:
+            price[0] || status[0]
+              ? {
+                  priceYen: price[0]?.price_yen ?? null,
+                  priceSavedAt: price[0]?.saved_at.toISOString() ?? null,
+                  priceSource: price[0]?.source ?? null,
+                  status: status[0]?.status ?? null,
+                  rawStatus: status[0]?.raw_status ?? null,
+                  completedOwnListingConfirmed: status[0]?.completed_own_listing_confirmed ?? false,
+                }
+              : null,
         };
       });
     } catch (error) {
@@ -1921,8 +1956,8 @@ export class PostgresP0ItemRepository implements P0ItemRepository {
         await setWorkspace(transaction, workspaceId);
         await requireManagementRole(transaction, workspaceId, actor.identityId);
         // Serialize a workspace key across SKUs as well as observations for the same SKU.
-        await transaction`select pg_advisory_xact_lock(hashtext(${workspaceId}), hashtext(${idempotencyKey}))`;
-        await transaction`select pg_advisory_xact_lock(hashtext(${workspaceId}), hashtext(${skuId}))`;
+        await transaction`select pg_advisory_xact_lock(hashtext(${workspaceId.toLowerCase()}), hashtext(${idempotencyKey}))`;
+        await transaction`select pg_advisory_xact_lock(hashtext(${workspaceId.toLowerCase()}), hashtext(${skuId.toLowerCase()}))`;
         await requireManagedSku(transaction, workspaceId, skuId);
         const replay = await transaction<SalesCheckRow[]>`
           select id, workspace_id, sku_id, listing_days, current_price_yen, view_count,

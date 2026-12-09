@@ -146,6 +146,56 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("sales check panel behavior", () => {
+  it("never presents an unavailable status as a confirmed sale", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        response({
+          ...summary(record),
+          latestListing: {
+            priceYen: null,
+            priceSavedAt: null,
+            priceSource: null,
+            status: "unavailable",
+            rawStatus: "売却済み",
+            completedOwnListingConfirmed: false,
+          },
+        }),
+      ),
+    );
+    const host = mount();
+    host.render();
+    await flush();
+    expect(text(host.render())).toContain("販売されていない（取引完了は未確認）");
+    expect(text(host.render())).not.toContain("売却済み");
+    host.unmount();
+  });
+  it("shows the newest confirmed import alongside the older sales-check record", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        response({
+          ...summary(record),
+          latestListing: {
+            priceYen: 2000,
+            priceSavedAt: "2026-12-08T00:00:00.000Z",
+            priceSource: "import",
+            status: "transaction_completed",
+            rawStatus: "取引完了",
+            completedOwnListingConfirmed: true,
+          },
+        }),
+      ),
+    );
+    const host = mount();
+    host.render();
+    await flush();
+    expect(text(host.render())).toContain("最新の確認済み価格：2,000円");
+    expect(text(host.render())).toContain("確認済みの出品状況：売却済み");
+    expect(text(host.render())).toContain("前回の販売状況チェック時の記録");
+    expect(input(host.render(), "現在価格").props.value).toBe("2000");
+    host.unmount();
+  });
   it("recovers an initial 503 through a read-only reload", async () => {
     const fetch = vi
       .fn()

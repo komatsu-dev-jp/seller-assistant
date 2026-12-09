@@ -143,8 +143,22 @@ import type { P0ItemRepository } from "./p0-item-repository.js";
 import type { TeamRepository } from "./team-repository.js";
 import type { StocktakeRepository } from "./stocktake-repository.js";
 import type { AccountingRepository } from "./accounting-repository.js";
+import type { MercariImportRepository } from "./mercari-import-repository.js";
+import type { ListingSupplementalPhotos } from "./listing-supplemental-photos.js";
+import {
+  mercariListResponseSchema,
+  mercariPreviewRequestSchema,
+  mercariPreviewResponseSchema,
+  mercariSaveRequestSchema,
+  mercariSaveResponseSchema,
+  listingSupplementalPhotoSchema,
+  listingSupplementalPhotoSummarySchema,
+  listingSupplementalPhotoUploadQuerySchema,
+} from "@resale/contracts";
 
 interface BuildAppOptions {
+  mercariImportRepository?: MercariImportRepository;
+  listingSupplementalPhotos?: ListingSupplementalPhotos;
   repository?: WorkflowRepository;
   authenticate?: (
     headers: IncomingHttpHeaders,
@@ -191,6 +205,8 @@ export function buildApp(options: BuildAppOptions = {}) {
   });
 
   app.addHook("onClose", async () => {
+    await options.mercariImportRepository?.close();
+    await options.listingSupplementalPhotos?.close();
     await repository.close();
     await options.orderRepository?.close();
     await options.p0ItemRepository?.close();
@@ -200,6 +216,169 @@ export function buildApp(options: BuildAppOptions = {}) {
     await options.closeAuthentication?.();
     await options.loginService?.close();
   });
+
+  for (const operation of ["list", "preview", "save"] as const) {
+    app.route<{ Params: { workspaceId: string }; Body: unknown }>({
+      method: operation === "list" ? "GET" : "POST",
+      url:
+        "/v1/workspaces/:workspaceId/mercari-imports" + (operation === "preview" ? "/preview" : ""),
+      handler: async (request, reply) => {
+        reply.header("cache-control", "private, no-store").header("pragma", "no-cache");
+        const context = await workspaceRequestContext(
+          request.params.workspaceId,
+          request.headers,
+          request.id,
+          authenticate,
+        );
+        if (context.error) return reply.code(context.status).send(context.error);
+        const service = options.mercariImportRepository;
+        if (!service) return reply.code(503).send(p0ItemServiceUnavailable(request.id));
+        try {
+          if (operation === "list")
+            return reply.send(
+              mercariListResponseSchema.parse(
+                await service.list(context.workspaceId, context.actor),
+              ),
+            );
+          if (operation === "preview") {
+            const input = mercariPreviewRequestSchema.safeParse(request.body);
+            if (!input.success) return reply.code(400).send(invalidP0ItemInput(request.id));
+            return reply.send(
+              mercariPreviewResponseSchema.parse(
+                await service.preview(context.workspaceId, context.actor, input.data),
+              ),
+            );
+          }
+          const input = mercariSaveRequestSchema.safeParse(request.body);
+          if (!input.success) return reply.code(400).send(invalidP0ItemInput(request.id));
+          return reply.send(
+            mercariSaveResponseSchema.parse(
+              await service.save(context.workspaceId, context.actor, input.data),
+            ),
+          );
+        } catch (error) {
+          const mapped = mapRepositoryError(error, request.id);
+          return reply.code(mapped.status).send(mapped.payload);
+        }
+      },
+    });
+  }
+
+  app.get<{ Params: { workspaceId: string; skuId: string } }>(
+    "/v1/workspaces/:workspaceId/skus/:skuId/listing-supplemental-photos",
+    async (request, reply) => {
+      const context = await skuRequestContext(
+        request.params,
+        request.headers,
+        request.id,
+        authenticate,
+      );
+      if (context.error) return reply.code(context.status).send(context.error);
+      if (!options.listingSupplementalPhotos)
+        return reply.code(503).send(mediaStoreUnavailable(request.id));
+      try {
+        const result = await options.listingSupplementalPhotos.list(
+          context.workspaceId,
+          context.skuId,
+          context.actor,
+        );
+        return reply
+          .header("cache-control", "private, no-store")
+          .send(listingSupplementalPhotoSummarySchema.parse(result));
+      } catch (error) {
+        const mapped = mapRepositoryError(error, request.id);
+        return reply.code(mapped.status).send(mapped.payload);
+      }
+    },
+  );
+
+  app.post<{ Params: { workspaceId: string; skuId: string }; Querystring: unknown; Body: Buffer }>(
+    "/v1/workspaces/:workspaceId/skus/:skuId/listing-supplemental-photos",
+    async (request, reply) => {
+      const context = await skuRequestContext(
+        request.params,
+        request.headers,
+        request.id,
+        authenticate,
+      );
+      if (context.error) return reply.code(context.status).send(context.error);
+      const query = listingSupplementalPhotoUploadQuerySchema.safeParse(request.query);
+      if (!query.success || !Buffer.isBuffer(request.body))
+        return reply.code(400).send(mediaInputError(request.id));
+      if (!options.listingSupplementalPhotos)
+        return reply.code(503).send(mediaStoreUnavailable(request.id));
+      try {
+        const result = await options.listingSupplementalPhotos.upload(
+          context.workspaceId,
+          context.skuId,
+          context.actor,
+          {
+            assetId: query.data.assetId,
+            role: query.data.role,
+            bytes: request.body,
+          },
+        );
+        return reply
+          .code(201)
+          .header("cache-control", "private, no-store")
+          .send(listingSupplementalPhotoSchema.parse(result));
+      } catch (error) {
+        if (!(error instanceof RepositoryError))
+          return reply.code(400).send(mediaInputError(request.id));
+        const mapped = mapRepositoryError(error, request.id);
+        return reply.code(mapped.status).send(mapped.payload);
+      }
+    },
+  );
+
+  app.get<{ Params: { workspaceId: string; skuId: string; assetId: string } }>(
+    "/v1/workspaces/:workspaceId/skus/:skuId/listing-supplemental-photos/:assetId/content",
+    async (request, reply) => {
+      const context = await skuRequestContext(
+        request.params,
+        request.headers,
+        request.id,
+        authenticate,
+      );
+      if (context.error) return reply.code(context.status).send(context.error);
+      const asset = workspaceIdSchema.safeParse(request.params.assetId);
+      if (!asset.success) return reply.code(400).send(mediaInputError(request.id));
+      if (!options.listingSupplementalPhotos || !options.mediaStore)
+        return reply.code(503).send(mediaStoreUnavailable(request.id));
+      try {
+        const source = await options.listingSupplementalPhotos.readSource(
+          context.workspaceId,
+          context.skuId,
+          context.actor,
+          asset.data,
+        );
+        const bytes = await options.mediaStore.readSanitizedOriginal(source);
+        const refreshed = await authenticate(request.headers);
+        if (
+          !refreshed ||
+          refreshed.identityId !== context.actor.identityId ||
+          actorWorkspaceError(refreshed, context.workspaceId, request.id)
+        )
+          return reply.code(403).send(authenticationError(request.id));
+        await options.listingSupplementalPhotos.readSource(
+          context.workspaceId,
+          context.skuId,
+          refreshed,
+          asset.data,
+        );
+        return reply
+          .header("cache-control", "private, no-store")
+          .header("x-content-type-options", "nosniff")
+          .type(source.expectedMimeType)
+          .send(bytes);
+      } catch (error) {
+        if (!(error instanceof RepositoryError))
+          return reply.code(503).send(mediaStoreUnavailable(request.id));
+        const mapped = mapRepositoryError(error, request.id);
+        return reply.code(mapped.status).send(mapped.payload);
+      }
+    },
+  );
 
   app.get<{ Reply: HealthResponse }>("/health", () => ({
     status: "ok",

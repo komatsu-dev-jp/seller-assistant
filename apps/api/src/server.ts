@@ -11,6 +11,8 @@ import { PostgresP0ItemRepository } from "./p0-item-repository.js";
 import { PostgresTeamRepository } from "./team-repository.js";
 import { PostgresStocktakeRepository } from "./stocktake-repository.js";
 import { PostgresAccountingRepository } from "./accounting-repository.js";
+import { PostgresMercariImportRepository } from "./mercari-import-repository.js";
+import { PostgresListingSupplementalPhotos } from "./listing-supplemental-photos.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const sessionSecret = process.env.SESSION_SECRET;
@@ -42,6 +44,7 @@ if (!addressEncryptionKey) {
 await assertRestrictedDatabaseRole(databaseUrl);
 
 const sessionRegistry = new PostgresSessionRegistry(databaseUrl);
+const mediaStore = new LocalPrivateMediaStore(localMediaRoot);
 const app = buildApp({
   repository: new PostgresWorkflowRepository(databaseUrl),
   authenticate: createCookieAuthenticator(sessionSecret, undefined, sessionRegistry),
@@ -54,7 +57,9 @@ const app = buildApp({
   closeAuthentication: async () => sessionRegistry.close(),
   validateWriteOrigin: createWriteOriginValidator(appOrigin),
   loginService: new PostgresLoginService(databaseUrl, sessionSecret),
-  mediaStore: new LocalPrivateMediaStore(localMediaRoot),
+  mediaStore,
+  mercariImportRepository: new PostgresMercariImportRepository(databaseUrl),
+  listingSupplementalPhotos: new PostgresListingSupplementalPhotos(databaseUrl, mediaStore),
   orderRepository: new PostgresOrderRepository(databaseUrl),
   addressCipher: new AesGcmAddressCipher(addressEncryptionKey),
   p0ItemRepository: new PostgresP0ItemRepository(databaseUrl),

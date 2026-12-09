@@ -141,12 +141,13 @@ try {
   await verifyRuntimeRoleAndRls(targetSql);
 
   const mediaTable = requiredTable(targetDataSnapshot.tables, "media_asset");
+  const supplementalTable = requiredTable(targetDataSnapshot.tables, "listing_supplemental_photo");
   const auditTable = requiredTable(targetDataSnapshot.tables, "audit_event");
   assert.ok(mediaTable.rowCount > 0, "Original-photo metadata must be restored");
   assert.ok(auditTable.rowCount > 0, "Append-only audit history must be restored");
 
   process.stdout.write(
-    `postgres-restore-integration: PASS (tables=${targetDataSnapshot.tables.length}, rows=${targetDataSnapshot.totalRows}, dataSha256=${targetDataSnapshot.sha256}, productMediaRows=${mediaTable.rowCount}, productMediaSha256=${mediaTable.sha256}, privateMediaFiles=${targetMedia.length}, privateMediaFilesSha256=${restoredMediaManifestSha256}, auditRows=${auditTable.rowCount}, auditSha256=${auditTable.sha256}, foreignKeys=${targetConstraints.filter((constraint) => constraint.constraint_type === "f").length}, dumpBytes=${dumpStats.size})\n`,
+    `postgres-restore-integration: PASS (tables=${targetDataSnapshot.tables.length}, rows=${targetDataSnapshot.totalRows}, dataSha256=${targetDataSnapshot.sha256}, productMediaRows=${mediaTable.rowCount}, supplementalPhotoRows=${supplementalTable.rowCount}, productMediaSha256=${mediaTable.sha256}, privateMediaFiles=${targetMedia.length}, privateMediaFilesSha256=${restoredMediaManifestSha256}, auditRows=${auditTable.rowCount}, auditSha256=${auditTable.sha256}, foreignKeys=${targetConstraints.filter((constraint) => constraint.constraint_type === "f").length}, dumpBytes=${dumpStats.size})\n`,
   );
 } finally {
   await Promise.allSettled([sourceSql.end({ timeout: 5 }), targetSql.end({ timeout: 5 })]);
@@ -301,6 +302,10 @@ async function readMediaRecords(sql: DatabaseConnection): Promise<MediaRecord[]>
     select 'shipping_photo_asset.original', original_storage_key, original_sha256,
            size_bytes::integer
     from shipping_photo_asset
+    union all
+    select 'listing_supplemental_photo.original', original_storage_key, original_sha256,
+           size_bytes::integer
+    from listing_supplemental_photo
     order by storage_key, source
   `;
   const storageKeys = new Set<string>();

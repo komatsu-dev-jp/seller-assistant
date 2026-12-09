@@ -1,0 +1,83 @@
+.panel {
+  padding: 1rem;
+  border: 1px solid #d7dee8;
+  border-radius: 0.75rem;
+  background: white;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.panel > summary {
+  font-weight: 700;
+  cursor: pointer;
+  padding-block: 0.45rem;
+}
+.panel textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-block: 0.4rem;
+  font: inherit;
+  padding: 0.6rem;
+}
+.panel button,
+.panel select,
+.panel input[type="file"] {
+  max-width: 100%;
+  min-height: 2.75rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+.panel .choice {
+  display: flex;
+  gap: 0.55rem;
+  align-items: start;
+  padding-block: 0.35rem;
+}
+.panel .choice input {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+}
+.rows {
+  padding: 0;
+  list-style: none;
+  margin-block: 0.6rem;
+}
+.rows > li {
+  border-top: 1px solid #d7dee8;
+  padding: 0.75rem 0;
+}
+.unparsed li,
+.rows p {
+  white-space: pre-wrap;
+}
+.warning {
+  color: #8a3d12;
+}
+.break {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.photoBox {
+  margin-block: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #f4f7fb;
+}
+.photoBox label {
+  display: block;
+  margin-block: 0.5rem;
+}
+.photoBox select,
+.photoBox input[type="file"] {
+  display: block;
+  margin-top: 0.25rem;
+}
+.panel :focus-visible {
+  outline: 3px solid #2968c8;
+  outline-offset: 2px;
+}

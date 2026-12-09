@@ -107,6 +107,9 @@ const workspaceProtectedTables = [
   "product_measurement_profile",
   "published_product_page",
   "sales_check_observation",
+  "mercari_import_draft_revision",
+  "mercari_listing_observation",
+  "listing_supplemental_photo",
   "product_sku",
   "purchase_batch",
   "packing_evidence",
@@ -12417,6 +12420,7 @@ try {
       eligible: true,
       latest: null,
       recordCount: 0,
+      latestListing: null,
     });
     const salesPosts = await Promise.all(
       [1, 2].map(() =>
@@ -12459,6 +12463,14 @@ try {
       eligible: true,
       latest: secondSales.json<unknown>(),
       recordCount: 2,
+      latestListing: {
+        priceYen: 9976,
+        priceSavedAt: secondSales.json<{ savedAt: string }>().savedAt,
+        priceSource: "sales_check",
+        status: null,
+        rawStatus: null,
+        completedOwnListingConfirmed: false,
+      },
     });
     const oldReplay = await app.inject({
       method: "POST",
