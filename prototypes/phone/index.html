@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f6f2" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>棚ノート｜端末保存テスト</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <img src="./icon.svg" alt="" width="34" height="34" /><strong>棚ノート</strong
+      ><span>検証専用・架空データのみ</span>
+    </header>
+    <main>
+      <div class="line small">
+        <span id="offline">オフライン準備中</span><span>端末内のみ · v1</span>
+      </div>
+      <div id="notice" role="status" hidden></div>
+      <section id="overview">
+        <div class="line">
+          <div>未退避 <b id="count">–</b> 件</div>
+          <button id="goBackup">バックアップ ›</button>
+        </div>
+        <div id="breakdown"></div>
+        <div class="last">最終バックアップ　<span id="last">確認中</span></div>
+      </section>
+      <section id="inventory">
+        <div class="line">
+          <h1>商品一覧</h1>
+          <button id="add" class="primary">＋ 商品登録</button>
+        </div>
+        <p id="stats"></p>
+        <div id="empty" hidden>
+          <img src="./icon.svg" width="64" height="64" alt="" />
+          <h2>商品はまだありません</h2>
+          <p>架空の商品を登録するか、まとめて<br />写真付きの検証データを作れます。</p>
+          <button id="sample">100商品・500枚を作る</button>
+        </div>
+        <div id="list"></div>
+      </section>
+      <section id="backup" hidden>
+        <h1>バックアップ</h1>
+        <article>
+          <h2>1　全件を書き出す</h2>
+          <p>商品と写真をまとめます。ZIPを「ファイル」に保存し、手順2で照合してください。</p>
+          <button id="pack" class="primary">全件バックアップを作成</button>
+          <div id="ready" hidden>
+            <p id="size"></p>
+            <a id="download">ZIPを保存</a><button id="share" hidden>共有から保存</button>
+          </div>
+        </article>
+        <article>
+          <h2>2　保存したZIPを照合</h2>
+          <p>同じファイルと確認できた時だけ、書き出し時点の日時を記録します。</p>
+          <button id="compare" disabled>保存したZIPを選ぶ</button>
+        </article>
+        <article>
+          <h2>空の端末に復元</h2>
+          <p>この検証版のZIPだけを使用します。現在のデータには上書きできません。</p>
+          <button id="restore">復元するZIPを選ぶ</button>
+        </article>
+        <details>
+          <summary>検証データを初期化</summary>
+          <p>
+            この画面で最新のZIPを照合し、未退避が0件の時だけ、試作版の全商品・写真・履歴を消去できます。
+          </p>
+          <button id="reset" class="danger" disabled>検証データを初期化</button>
+        </details>
+        <input hidden type="file" accept=".zip,application/zip" id="zip" />
+      </section>
+      <section id="measure" hidden>
+        <h1>容量の記録</h1>
+        <article>
+          <dl id="numbers"></dl>
+          <p>1 MB は100万バイトです。端末使用量はアプリ本体などを含む推定値です。</p>
+          <button id="refresh">再計測</button>
+        </article>
+        <article>
+          <h2>まとめて検証</h2>
+          <p>
+            空の状態から、異なる合成写真を端末内で作ります。作成中は画面を開いたままにしてください。
+          </p>
+          <button id="generate">100商品・500枚を作る</button>
+        </article>
+      </section>
+    </main>
+    <nav>
+      <button data-page="inventory" aria-current="page">商品</button
+      ><button data-page="backup">バックアップ</button
+      ><button data-page="measure">容量・検証</button>
+    </nav>
+    <dialog id="editor">
+      <div class="line">
+        <strong>検証専用・架空データのみ</strong><button id="close">閉じる</button>
+      </div>
+      <h1 id="editTitle"></h1>
+      <label>商品名<input id="name" maxlength="80" placeholder="例　テスト用シャツ" /></label>
+      <label>メモ<textarea id="notes" maxlength="500" rows="3"></textarea></label>
+      <h2>写真 <span id="photoCount"></span> / 10</h2>
+      <p>個人情報や実商品を含まない見本だけを使います。</p>
+      <div class="pair">
+        <button id="camera">撮影する</button><button id="choose">写真を選ぶ</button>
+      </div>
+      <input type="file" accept="image/*" capture="environment" id="shot" hidden />
+      <input type="file" accept="image/*" multiple id="files" hidden />
+      <p id="compression" role="status"></p>
+      <div id="photos"></div>
+      <button id="save" class="primary">端末に保存</button>
+      <button id="remove" class="danger">この商品を削除</button>
+    </dialog>
+    <dialog id="zoom">
+      <div class="line"><button id="back">戻る</button><span class="small" id="pixels"></span></div>
+      <img alt="写真の拡大表示" />
+    </dialog>
+    <dialog id="busy">
+      <strong>検証専用・架空データのみ</strong>
+      <p id="activity" role="status"></p>
+      <progress></progress>
+    </dialog>
+  </body>
+</html>
