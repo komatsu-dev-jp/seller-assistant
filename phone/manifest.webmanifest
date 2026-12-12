@@ -1,0 +1,10 @@
+{
+  "name": "Seller Assistant",
+  "short_name": "商品管理",
+  "start_url": "/seller-assistant/mobile/app/",
+  "scope": "/seller-assistant/",
+  "display": "standalone",
+  "background_color": "#f5f6f2",
+  "theme_color": "#143e37",
+  "icons": [{ "src": "./icon.png", "sizes": "512x512", "type": "image/png" }]
+}
